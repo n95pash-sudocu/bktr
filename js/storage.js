@@ -23,7 +23,10 @@ const DEFAULT_STATE = {
     dayStartHour: 8,
     geminiApiKey: '',
     syncServerUrl: '',
-    syncUsername: ''
+    syncUsername: '',
+    ghOwner: '',
+    ghRepo: '',
+    ghToken: ''
   }
 };
 

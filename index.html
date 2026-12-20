@@ -110,13 +110,35 @@
         <button id="save-settings-btn" class="btn btn-primary">Сохранить настройки</button>
       </div>
 
-      <div class="card settings-card">
-        <h2>Перенос данных (ПК ↔ Телефон)</h2>
-        <p class="muted-text">Выгрузите единый JSON-файл со всеми книгами, калибровками, цитатами, историей и кэшем ИИ-досье.</p>
+            <div class="card settings-card">
+        <h2>☁️ Облачный автобэкап (Закрытый GitHub)</h2>
+        <p class="muted-text" style="margin-bottom:12px;">Автоматически сохраняет базу в ваш приватный репозиторий при завершении дня и обновлении досье.</p>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="gh-owner">Ваш логин GitHub</label>
+            <input type="text" id="gh-owner" placeholder="например: alex-ivanov">
+          </div>
+          <div class="form-group">
+            <label for="gh-repo">Имя закрытого репозитория</label>
+            <input type="text" id="gh-repo" placeholder="например: vault-backup-99">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="gh-token">GitHub Personal Access Token (Fine-grained)</label>
+          <input type="password" id="gh-token" placeholder="github_pat_...">
+        </div>
         <div class="backup-actions">
-          <button id="export-data-btn" class="btn btn-secondary">⬇️ Экспортировать JSON</button>
-          <label class="btn btn-secondary file-upload-label">
-            ⬆️ Импортировать JSON
+          <button id="cloud-upload-btn" class="btn btn-primary">☁️ Сохранить в облако</button>
+          <button id="cloud-download-btn" class="btn btn-secondary">⬇️ Загрузить из облака</button>
+        </div>
+        <p id="cloud-status-text" class="muted-text" style="margin-top:8px;"></p>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+        <h3 style="font-size:0.95rem; margin-bottom:8px;">Ручной бэкап в файл</h3>
+        <div class="backup-actions">
+          <button id="export-data-btn" class="btn btn-secondary btn-sm">⬇️ Скачать JSON</button>
+          <label class="btn btn-secondary btn-sm file-upload-label">
+            ⬆️ Загрузить JSON
             <input type="file" id="import-data-input" accept=".json" hidden>
           </label>
         </div>

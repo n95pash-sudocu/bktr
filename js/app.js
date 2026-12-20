@@ -3,6 +3,7 @@ import { BookParser } from './parser.js';
 import { AIDetective } from './ai-detective.js';
 import { UIRenderer, FORMAT_LABELS } from './ui.js';
 import { XteinkSync } from './sync.js';
+import { CloudBackup } from './cloud-backup.js';
 
 class BookTrackerApp {
   constructor() {
@@ -71,6 +72,7 @@ class BookTrackerApp {
       const res = this.storage.completeReadingDay();
       if (!res) return alert('Сначала обновите прогресс в любой книге.');
       this.renderDailyWidget();
+      this.triggerAutoCloudBackup(false);
       UIRenderer.renderStats(this.storage.state.daily.history);
       alert('День завершен! Записано ' + res.pages + ' стр. Серия: ' + res.streak + ' дн.');
     });
@@ -236,13 +238,15 @@ class BookTrackerApp {
           previousPercent: cached?.coveredUpToPercent || 0
         });
         console.log('4. Ответ получен:', result);
-        await this.storage.saveAiCache(this.activeBookId, {
+                await this.storage.saveAiCache(this.activeBookId, {
           dossier: result.dossier,
           coveredUpToPercent: result.coveredUpToPercent,
           updatedAt: Date.now()
         });
         UIRenderer.renderDossier(result.dossier);
+        this.triggerAutoCloudBackup(false);
         console.log('5. Готово!');
+
       } catch (err) {
         console.error('ОШИБКА:', err);
         alert('Ошибка ИИ: ' + err.message);
@@ -359,16 +363,41 @@ class BookTrackerApp {
       }
     });
 
-    document.getElementById('save-settings-btn').addEventListener('click', () => {
+        document.getElementById('save-settings-btn').addEventListener('click', () => {
       this.storage.updateSettings({
         dayStartHour: Number(document.getElementById('day-start-hour').value) || 0,
         geminiApiKey: document.getElementById('gemini-api-key').value.trim(),
         syncServerUrl: document.getElementById('sync-server-url').value.trim(),
-        syncUsername: document.getElementById('sync-username').value.trim()
+        syncUsername: document.getElementById('sync-username').value.trim(),
+        ghOwner: document.getElementById('gh-owner').value.trim(),
+        ghRepo: document.getElementById('gh-repo').value.trim(),
+        ghToken: document.getElementById('gh-token').value.trim()
       });
       this.renderDailyWidget();
       alert('Настройки сохранены.');
     });
+
+    document.getElementById('cloud-upload-btn')?.addEventListener('click', async () => {
+      await this.triggerAutoCloudBackup(true);
+    });
+
+    document.getElementById('cloud-download-btn')?.addEventListener('click', async () => {
+      const statusEl = document.getElementById('cloud-status-text');
+      const { ghToken, ghOwner, ghRepo } = this.storage.state.settings;
+      statusEl.textContent = '⏳ Загружаю резервную копию из закрытого репозитория...';
+      try {
+        const jsonStr = await CloudBackup.downloadBackup({ token: ghToken, owner: ghOwner, repo: ghRepo });
+        await this.storage.importFullBackup(jsonStr);
+        this.loadSettingsToUI();
+        this.renderDailyWidget();
+        this.renderLibrary();
+        UIRenderer.renderStats(this.storage.state.daily.history);
+        statusEl.textContent = '✅ Данные успешно восстановлены из облака!';
+      } catch (err) {
+        statusEl.textContent = '❌ ' + err.message;
+      }
+    });
+
 
     document.getElementById('export-data-btn').addEventListener('click', async () => {
       const json = await this.storage.exportFullBackup();
@@ -500,12 +529,33 @@ class BookTrackerApp {
     UIRenderer.renderSRS(book, (id, days) => this.rateSrsCard(id, days));
   }
 
+    async triggerAutoCloudBackup(isManual = false) {
+    const { ghToken, ghOwner, ghRepo } = this.storage.state.settings;
+    if (!ghToken || !ghOwner || !ghRepo) {
+      if (isManual) alert('Сначала заполните логин GitHub, имя репозитория и токен, затем нажмите «Сохранить настройки».');
+      return;
+    }
+    const statusEl = document.getElementById('cloud-status-text');
+    if (statusEl) statusEl.textContent = '⏳ Синхронизирую с закрытым репозиторием...';
+    try {
+      const jsonStr = await this.storage.exportFullBackup();
+      await CloudBackup.uploadBackup({ token: ghToken, owner: ghOwner, repo: ghRepo }, jsonStr);
+      if (statusEl) statusEl.textContent = '✅ Облачный бэкап обновлен (' + new Date().toLocaleTimeString() + ')';
+    } catch (err) {
+      console.warn('Ошибка автобэкапа:', err);
+      if (statusEl) statusEl.textContent = '❌ ' + err.message;
+    }
+  }
+
   loadSettingsToUI() {
-    const { dayStartHour, geminiApiKey, syncServerUrl, syncUsername } = this.storage.state.settings;
+    const { dayStartHour, geminiApiKey, syncServerUrl, syncUsername, ghOwner, ghRepo, ghToken } = this.storage.state.settings;
     document.getElementById('day-start-hour').value = String(dayStartHour ?? 8);
     document.getElementById('gemini-api-key').value = geminiApiKey;
     document.getElementById('sync-server-url').value = syncServerUrl;
     document.getElementById('sync-username').value = syncUsername;
+    if (document.getElementById('gh-owner')) document.getElementById('gh-owner').value = ghOwner || '';
+    if (document.getElementById('gh-repo')) document.getElementById('gh-repo').value = ghRepo || '';
+    if (document.getElementById('gh-token')) document.getElementById('gh-token').value = ghToken || '';
   }
 }
 
