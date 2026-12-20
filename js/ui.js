@@ -1,3 +1,4 @@
+import { formatShortDate } from './storage.js';
 export const FORMAT_LABELS = {
   yandex: 'Яндекс Книги',
   xteink: 'Xteink (inkMOD)',
@@ -94,7 +95,7 @@ export class UIRenderer {
     }
     container.innerHTML = log.map(entry => `
       <div class="history-item" style="padding:6px 0;">
-        <span>📅 ${entry.date} <span class="muted-text">(${entry.format || ''})</span></span>
+        <span>📅 ${formatShortDate(entry.date)} <span class="muted-text">(${entry.format || ''})</span></span>
         <strong>+${Math.round(entry.pages)} стр.</strong>
       </div>
     `).join('');
@@ -203,25 +204,78 @@ export class UIRenderer {
     });
   }
 
-    static renderStats(history, onDeleteItem) {
+    static renderStats(history, onDeleteItem, dailyState = null, allAchievements = [], achievementDates = {}, storageRef = null) {
     const container = document.getElementById('stats-history-list');
-    if (!history.length) {
-      container.innerHTML = '<p class="muted-text">Пока нет завершенных читательских дней.</p>';
+    const rows = [];
+
+    if (dailyState && dailyState.sessionPages > 0) {
+      const todayKey = dailyState.currentSessionDate || new Date().toISOString().split('T')[0];
+      const fmt = dailyState.lastFormat || 'xteink';
+      const pts = dailyState.sessionPoints ?? (storageRef ? storageRef.pagesToPoints(dailyState.sessionPages, fmt) : 0);
+      const { completedLevels } = storageRef
+        ? storageRef.evaluateGoalsFromPoints(pts, fmt)
+        : { completedLevels: [false, false, false, false] };
+
+      rows.push({
+        date: todayKey,
+        pages: Math.round(dailyState.sessionPages),
+        completedLevels,
+        isToday: true,
+        histIndex: -1
+      });
+    }
+
+    history.forEach((item, idx) => {
+      let levels = item.completedLevels;
+      if (!Array.isArray(levels)) {
+        const ratio = (item.pages || 0) / Math.max(1, item.goal || 50);
+        levels = [ratio >= 1, ratio >= 1.66, ratio >= 2.5, ratio >= 3.33];
+      }
+      rows.push({ ...item, completedLevels: levels, isToday: false, histIndex: idx });
+    });
+
+    if (!rows.length) {
+      container.innerHTML = '<p class="muted-text">Пока нет читательских дней.</p>';
       return;
     }
-    container.innerHTML = history.map((item, idx) => `
-      <div class="history-item">
-        <span>📅 <strong>${item.date}</strong></span>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span>Прочитано: <strong>${item.pages}</strong> / ${item.goal} стр.</span>
-          <button class="btn btn-danger btn-sm" data-del-hist="${idx}" style="padding:2px 8px;">✕</button>
+
+    const circleNums = ['①', '②', '③', '④'];
+
+    container.innerHTML = rows.map(item => {
+      const shortDate = formatShortDate(item.date);
+      const goalsHtml = item.completedLevels.map((done, i) => {
+        const style = done
+          ? 'color: var(--success); font-weight: 700;'
+          : 'color: var(--text-muted); opacity: 0.45;';
+        return `<span style="${style}" title="Цель ${i + 1}${done ? ' выполнена' : ''}">${circleNums[i]}</span>`;
+      }).join(' ');
+
+      const dayIcons = allAchievements
+        .filter(a => achievementDates[a.id] === item.date)
+        .map(a => `<span title="${a.title}" style="cursor:help;">${a.icon}</span>`)
+        .join(' ');
+
+      const delBtn = item.isToday
+        ? '<span class="muted-text" style="font-size:0.75rem;">сегодня</span>'
+        : `<button class="btn btn-danger btn-sm" data-del-hist="${item.histIndex}" style="padding:2px 8px;">✕</button>`;
+
+      return `
+        <div class="history-item">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span>📅 <strong>${shortDate}</strong></span>
+            <span style="letter-spacing:2px; font-size:0.95rem;">${goalsHtml}</span>
+            ${dayIcons ? `<span style="font-size:0.9rem;">${dayIcons}</span>` : ''}
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span><strong>${item.pages}</strong> стр.</span>
+            ${delBtn}
+          </div>
         </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     container.querySelectorAll('[data-del-hist]').forEach(btn => {
       btn.addEventListener('click', () => onDeleteItem(Number(btn.dataset.delHist)));
     });
-  }
-
+ }
 }

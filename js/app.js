@@ -188,7 +188,7 @@ class BookTrackerApp {
       const newInfo = this.percentToFormatPage(newPercent, calib);
            const deltaPages = newInfo.cleanRead - oldInfo.cleanRead;
       if (deltaPages > 0) {
-        this.storage.addSessionPages(deltaPages);
+        this.storage.addSessionPages(deltaPages, book.activeFormat);
         this.storage.logBookSession(this.activeBookId, deltaPages, FORMAT_LABELS[book.activeFormat]);
         this.renderDailyWidget();
       }
@@ -415,19 +415,27 @@ class BookTrackerApp {
       }
     });
 
-        document.getElementById('save-settings-btn').addEventListener('click', () => {
+           document.getElementById('save-settings-btn').addEventListener('click', () => {
+      const levels = new Array(1, 2, 3, 4);
       this.storage.updateSettings({
         dayStartHour: Number(document.getElementById('day-start-hour').value) || 0,
         geminiApiKey: document.getElementById('gemini-api-key').value.trim(),
         syncServerUrl: document.getElementById('sync-server-url').value.trim(),
         syncUsername: document.getElementById('sync-username').value.trim(),
-        ghOwner: document.getElementById('gh-owner').value.trim(),
-        ghRepo: document.getElementById('gh-repo').value.trim(),
-        ghToken: document.getElementById('gh-token').value.trim()
+        ghOwner: document.getElementById('gh-owner')?.value.trim() || '',
+        ghRepo: document.getElementById('gh-repo')?.value.trim() || '',
+        ghToken: document.getElementById('gh-token')?.value.trim() || '',
+        formatGoals: {
+          yandex: levels.map(i => Math.max(1, Number(document.getElementById('goal-yandex-' + i).value) || 30)),
+          paper: levels.map(i => Math.max(1, Number(document.getElementById('goal-paper-' + i).value) || 20)),
+          xteink: levels.map(i => Math.max(1, Number(document.getElementById('goal-xteink-' + i).value) || 50))
+        }
       });
       this.renderDailyWidget();
+      this.renderStatsTab();
       alert('Настройки сохранены.');
     });
+
 
     document.getElementById('cloud-upload-btn')?.addEventListener('click', async () => {
       await this.triggerAutoCloudBackup(true);
@@ -484,7 +492,7 @@ class BookTrackerApp {
     const deltaPages = newInfo.cleanRead - oldInfo.cleanRead;
 
     if (deltaPages > 0) {
-      this.storage.addSessionPages(deltaPages);
+      this.storage.addSessionPages(deltaPages, book.activeFormat);
       this.storage.logBookSession(book.id, deltaPages, FORMAT_LABELS[book.activeFormat]);
       this.renderDailyWidget();
     }
@@ -515,19 +523,60 @@ class BookTrackerApp {
     this.activeBookId = null;
   }
 
-  renderDailyWidget() {
-    const { goal, sessionPages, streak } = this.storage.state.daily;
+    renderDailyWidget() {
+    const { sessionPages, sessionPoints, lastFormat, streak } = this.storage.state.daily;
     const startHour = String(this.storage.state.settings.dayStartHour ?? 8).padStart(2, '0');
+    const fmt = lastFormat || 'xteink';
+    const pts = sessionPoints ?? this.storage.pagesToPoints(sessionPages, fmt);
+    const { goals, thresholds, completedLevels, completedCount } = this.storage.evaluateGoalsFromPoints(pts, fmt);
+
     document.getElementById('daily-session-label').textContent = 'Прочитано за сессию (день с ' + startHour + ':00)';
-    document.getElementById('streak-count').textContent = streak;
+    const halfDone = pts >= 50;
+    const displayStreak = halfDone && streak === 0 ? 1 : streak;
+    document.getElementById('streak-count').textContent = displayStreak;
     document.getElementById('session-pages').textContent = Math.round(sessionPages);
-    document.getElementById('daily-goal-select').value = String(goal);
-    const pct = Math.min(100, Math.round((sessionPages / goal) * 100));
+
+    const circleNums = ['①', '②', '③', '④'];
+    const pillsEl = document.getElementById('daily-goal-pills');
+    if (pillsEl) {
+      pillsEl.innerHTML = completedLevels.map((done, i) => {
+        const cls = done ? 'color: var(--success); font-weight:700;' : 'color: var(--text-muted); opacity:0.45;';
+        return `<span style="${cls}" title="Цель ${i + 1}: ${goals[i]} стр. (${FORMAT_LABELS[fmt]})">${circleNums[i]}</span>`;
+      }).join('');
+    }
+
+    // Определяем следующую непокорённую цель (1 -> 2 -> 3 -> 4)
+    const nextIdx = Math.min(3, completedCount);
+    const targetPts = thresholds[nextIdx];
+    const targetPages = goals[nextIdx];
+    const prevPts = nextIdx > 0 ? thresholds[nextIdx - 1] : 0;
+
+    document.getElementById('daily-next-goal-label').textContent =
+      completedCount >= 4
+        ? 'Все 4 цели взяты!'
+        : `Цель ${nextIdx + 1}: ${targetPages} стр. (${FORMAT_LABELS[fmt]})`;
+
+    const pct = completedCount >= 4
+      ? 100
+      : Math.min(100, Math.max(0, Math.round(((pts - prevPts) / Math.max(1, targetPts - prevPts)) * 100)));
+
     document.getElementById('daily-progress-fill').style.width = pct + '%';
-    document.getElementById('daily-status-text').textContent = sessionPages === 0
-      ? 'Отметьте прогресс в книге, чтобы начать'
-      : pct >= 100 ? '🎉 Дневная норма выполнена!' : 'Выполнено ' + pct + '% от цели';
+
+    let statusMsg = 'До 50% первой цели (серия) осталось немного';
+    if (sessionPages === 0) {
+      statusMsg = 'Отметьте прогресс в книге, чтобы начать';
+    } else if (completedCount >= 4) {
+      statusMsg = '🎉 Все 4 ступени дня выполнены!';
+    } else if (completedCount >= 1) {
+      statusMsg = `✅ Взято целей: ${completedCount} из 4 • до Цель ${nextIdx + 1}: ${pct}%`;
+    } else if (halfDone) {
+      statusMsg = `🔥 Серия дня спасена (50%+) • до Цель 1: ${pct}%`;
+    } else {
+      statusMsg = `Прогресс до Цель 1: ${pct}%`;
+    }
+    document.getElementById('daily-status-text').textContent = statusMsg;
   }
+
 
   renderLibrary() {
     const books = this.storage.getBooks().filter(b =>
@@ -653,8 +702,8 @@ class BookTrackerApp {
   }
 
 
-  loadSettingsToUI() {
-    const { dayStartHour, geminiApiKey, syncServerUrl, syncUsername, ghOwner, ghRepo, ghToken } = this.storage.state.settings;
+    loadSettingsToUI() {
+    const { dayStartHour, geminiApiKey, syncServerUrl, syncUsername, ghOwner, ghRepo, ghToken, formatGoals } = this.storage.state.settings;
     document.getElementById('day-start-hour').value = String(dayStartHour ?? 8);
     document.getElementById('gemini-api-key').value = geminiApiKey;
     document.getElementById('sync-server-url').value = syncServerUrl;
@@ -662,8 +711,21 @@ class BookTrackerApp {
     if (document.getElementById('gh-owner')) document.getElementById('gh-owner').value = ghOwner || '';
     if (document.getElementById('gh-repo')) document.getElementById('gh-repo').value = ghRepo || '';
     if (document.getElementById('gh-token')) document.getElementById('gh-token').value = ghToken || '';
+
+    if (formatGoals) {
+      const formats = new Array('yandex', 'paper', 'xteink');
+      const levels = new Array(1, 2, 3, 4);
+      formats.forEach(f => {
+        levels.forEach(i => {
+          const el = document.getElementById('goal-' + f + '-' + i);
+          if (el && formatGoals[f]) el.value = formatGoals[f][i - 1];
+        });
+      });
+    }
   }
 }
+  
+
 
 window.addEventListener('DOMContentLoaded', () => {
   const app = new BookTrackerApp();
