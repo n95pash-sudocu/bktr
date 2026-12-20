@@ -29,7 +29,10 @@
       <div class="daily-info">
         <div>
           <span class="label" id="daily-session-label">Прочитано за сессию (день с 08:00)</span>
-          <div class="daily-pages"><strong id="session-pages">0</strong> стр.</div>
+          <div class="daily-pages" style="display:flex; align-items:center; gap:10px;">
+            <span><strong id="session-pages">0</strong> стр.</span>
+            <button id="reset-session-btn" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:0.75rem;" title="Обнулить текущую сессию">✕ Сбросить</button>
+          </div>
         </div>
         <div class="daily-goal-box">
           <span class="label">Цель на день</span>
@@ -279,6 +282,13 @@
             <span>Прочитано: <strong id="detail-percent">0%</strong></span>
             <span>Эквивалент: <strong id="detail-clean-read">0 / 300</strong> стр.</span>
           </div>
+        </div>
+                <div class="calibration-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <h4>📅 История чтения этой книги</h4>
+            <span id="detail-duration-badge" class="badge badge-finished hidden"></span>
+          </div>
+          <div id="book-reading-log" class="quotes-list"></div>
         </div>
 
         <div class="calibration-box">

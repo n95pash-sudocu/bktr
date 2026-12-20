@@ -94,6 +94,11 @@ export class StorageManager {
         xteink: { startPage: 1, endPage: activeFormat === 'xteink' && endVal ? endVal : 450 },
         paper: { startPage: 1, endPage: activeFormat === 'paper' && endVal ? endVal : 320 }
       },
+            startedFromPage: Number(progressPercent) > 0 ? true : false,
+      startedAt: Number(progressPercent) > 0 ? Date.now() : null,
+      finishedAt: status === 'finished' ? Date.now() : null,
+      readingLog: [],
+
       createdAt: Date.now()
     };
     this.state.books.unshift(newBook);
@@ -129,6 +134,31 @@ export class StorageManager {
     });
     this.updateBook(bookId, { quotes });
   }
+    logBookSession(bookId, deltaPages, formatLabel) {
+    if (deltaPages <= 0) return;
+    const book = this.getBookById(bookId);
+    if (!book) return;
+
+    const startHour = this.state.settings.dayStartHour ?? 8;
+    const today = getReadingDayKey(new Date(), startHour);
+    const log = Array.isArray(book.readingLog) ? [...book.readingLog] : [];
+    const rounded = Math.round(deltaPages * 10) / 10;
+
+    if (log.length > 0 && log[0].date === today) {
+      log[0] = {
+        ...log[0],
+        pages: Math.round((log[0].pages + rounded) * 10) / 10,
+        format: formatLabel
+      };
+    } else {
+      log.unshift({ date: today, pages: rounded, format: formatLabel });
+    }
+
+    this.updateBook(bookId, {
+      startedAt: book.startedAt || Date.now(),
+      readingLog: log
+    });
+  }
   addSessionPages(deltaPages) {
     if (deltaPages <= 0) return;
     this.state.daily.sessionPages = Math.round((this.state.daily.sessionPages + deltaPages) * 10) / 10;
@@ -138,6 +168,17 @@ export class StorageManager {
   setDailyGoal(goal) {
     this.state.daily.goal = Number(goal) || 50;
     this.saveState();
+  }
+    resetSessionPages() {
+    this.state.daily.sessionPages = 0;
+    this.saveState();
+  }
+
+  deleteHistoryItem(index) {
+    if (index >= 0 && index < this.state.daily.history.length) {
+      this.state.daily.history.splice(index, 1);
+      this.saveState();
+    }
   }
 
   completeReadingDay() {

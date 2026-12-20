@@ -76,6 +76,14 @@ class BookTrackerApp {
       UIRenderer.renderStats(this.storage.state.daily.history);
       alert('День завершен! Записано ' + res.pages + ' стр. Серия: ' + res.streak + ' дн.');
     });
+        document.getElementById('reset-session-btn')?.addEventListener('click', () => {
+      if (this.storage.state.daily.sessionPages <= 0) return;
+      if (confirm('Обнулить страницы текущей сессии без записи в историю?')) {
+        this.storage.resetSessionPages();
+        this.renderDailyWidget();
+      }
+    });
+
 
     document.getElementById('open-add-book-btn').addEventListener('click', () => {
       this.pendingParsedFile = null;
@@ -179,18 +187,22 @@ class BookTrackerApp {
       const oldInfo = this.percentToFormatPage(book.progressPercent, calib);
       const newPercent = this.formatPageToPercent(newPage, calib);
       const newInfo = this.percentToFormatPage(newPercent, calib);
-      const deltaPages = newInfo.cleanRead - oldInfo.cleanRead;
+           const deltaPages = newInfo.cleanRead - oldInfo.cleanRead;
       if (deltaPages > 0) {
         this.storage.addSessionPages(deltaPages);
+        this.storage.logBookSession(this.activeBookId, deltaPages, FORMAT_LABELS[book.activeFormat]);
         this.renderDailyWidget();
       }
+      const isNowFinished = newPercent >= 100;
       this.storage.updateBook(this.activeBookId, {
         progressPercent: newPercent,
-        status: newPercent >= 100 ? 'finished' : book.status
+        status: isNowFinished ? 'finished' : book.status,
+        finishedAt: isNowFinished ? (book.finishedAt || Date.now()) : book.finishedAt
       });
       await this.populateBookDetail(this.activeBookId);
       this.renderLibrary();
     });
+
 
     document.getElementById('add-quote-btn').addEventListener('click', async () => {
       if (!this.activeBookId) return;
@@ -437,7 +449,7 @@ class BookTrackerApp {
     });
   }
 
-  async applySyncedPercent(book, newPercent) {
+    async applySyncedPercent(book, newPercent) {
     const calib = book.calibrations[book.activeFormat];
     const oldInfo = this.percentToFormatPage(book.progressPercent, calib);
     const newInfo = this.percentToFormatPage(newPercent, calib);
@@ -445,16 +457,20 @@ class BookTrackerApp {
 
     if (deltaPages > 0) {
       this.storage.addSessionPages(deltaPages);
+      this.storage.logBookSession(book.id, deltaPages, FORMAT_LABELS[book.activeFormat]);
       this.renderDailyWidget();
     }
 
+    const isNowFinished = newPercent >= 100;
     this.storage.updateBook(book.id, {
       progressPercent: newPercent,
-      status: newPercent >= 100 ? 'finished' : book.status
+      status: isNowFinished ? 'finished' : book.status,
+      finishedAt: isNowFinished ? (book.finishedAt || Date.now()) : book.finishedAt
     });
     await this.populateBookDetail(book.id);
     this.renderLibrary();
   }
+
   
   rateSrsCard(cardId, days) {
     if (!this.activeBookId) return;

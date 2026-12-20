@@ -36,6 +36,7 @@ export class UIRenderer {
               <div class="book-badges">
                 <span class="badge badge-${book.status}">${STATUS_LABELS[book.status]}</span>
                 <span class="badge">${FORMAT_LABELS[book.activeFormat]}</span>
+                 ${UIRenderer.getDurationBadgeHtml(book)}
               </div>
             </div>
             <div>
@@ -55,6 +56,48 @@ export class UIRenderer {
     grid.querySelectorAll('.book-card').forEach(card => {
       card.addEventListener('click', () => onOpenBook(card.dataset.bookId));
     });
+  }
+    static calcReadingDays(book) {
+    if (!book.startedAt) return null;
+    const endTs = book.status === 'finished' && book.finishedAt ? book.finishedAt : Date.now();
+    const days = Math.max(1, Math.ceil((endTs - book.startedAt) / 86400000));
+    return days;
+  }
+
+  static getDurationBadgeHtml(book) {
+    if (book.status !== 'finished' || !book.startedAt) return '';
+    const days = UIRenderer.calcReadingDays(book);
+    return `<span class="badge badge-finished">⏱ за ${days} дн.</span>`;
+  }
+
+  static renderBookLog(book) {
+    const container = document.getElementById('book-reading-log');
+    const durBadge = document.getElementById('detail-duration-badge');
+    const days = UIRenderer.calcReadingDays(book);
+
+    if (days && book.status === 'finished') {
+      durBadge.textContent = book.startedFromPage
+        ? `Прочитано за ${days} дн. (в трекере)`
+        : `Прочитано за ${days} дн.`;
+      durBadge.classList.remove('hidden');
+    } else if (days && book.status === 'reading') {
+      durBadge.textContent = `В процессе: ${days}-й дн.`;
+      durBadge.classList.remove('hidden');
+    } else {
+      durBadge.classList.add('hidden');
+    }
+
+    const log = book.readingLog || [];
+    if (log.length === 0) {
+      container.innerHTML = '<p class="muted-text" style="font-size:0.8rem;">Записей по этой книге пока нет.</p>';
+      return;
+    }
+    container.innerHTML = log.map(entry => `
+      <div class="history-item" style="padding:6px 0;">
+        <span>📅 ${entry.date} <span class="muted-text">(${entry.format || ''})</span></span>
+        <strong>+${Math.round(entry.pages)} стр.</strong>
+      </div>
+    `).join('');
   }
 
   static renderQuotes(quotes) {
@@ -160,17 +203,25 @@ export class UIRenderer {
     });
   }
 
-  static renderStats(history) {
+    static renderStats(history, onDeleteItem) {
     const container = document.getElementById('stats-history-list');
     if (!history.length) {
       container.innerHTML = '<p class="muted-text">Пока нет завершенных читательских дней.</p>';
       return;
     }
-    container.innerHTML = history.map(item => `
+    container.innerHTML = history.map((item, idx) => `
       <div class="history-item">
         <span>📅 <strong>${item.date}</strong></span>
-        <span>Прочитано: <strong>${item.pages}</strong> / ${item.goal} стр.</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span>Прочитано: <strong>${item.pages}</strong> / ${item.goal} стр.</span>
+          <button class="btn btn-danger btn-sm" data-del-hist="${idx}" style="padding:2px 8px;">✕</button>
+        </div>
       </div>
     `).join('');
+
+    container.querySelectorAll('[data-del-hist]').forEach(btn => {
+      btn.addEventListener('click', () => onDeleteItem(Number(btn.dataset.delHist)));
+    });
   }
+
 }
