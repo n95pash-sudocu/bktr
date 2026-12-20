@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>BookTracker — Учет чтения и ИИ-детектив</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cloudflare.com" defer></script>
+  <script src="https://cloudflare.com" defer></script>
+
+</head>
+<body>
+  <div class="app-container">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-icon">📖</span>
+        <h1>BookTracker</h1>
+      </div>
+      <div class="streak-badge" title="Серия дней чтения подряд">
+        🔥 <span id="streak-count">0</span> дн.
+      </div>
+    </header>
+
+    <section class="daily-summary card">
+      <div class="daily-info">
+        <div>
+          <span class="label" id="daily-session-label">Прочитано за сессию (день с 08:00)</span>
+          <div class="daily-pages"><strong id="session-pages">0</strong> стр.</div>
+        </div>
+        <div class="daily-goal-box">
+          <span class="label">Цель на день</span>
+          <select id="daily-goal-select" aria-label="Дневная цель">
+            <option value="30">30 стр.</option>
+            <option value="50" selected>50 стр.</option>
+            <option value="75">75 стр.</option>
+            <option value="100">100 стр.</option>
+          </select>
+        </div>
+      </div>
+      <div class="progress-bar-bg">
+        <div id="daily-progress-fill" class="progress-bar-fill" style="width: 0%"></div>
+      </div>
+      <div class="daily-actions">
+        <span id="daily-status-text" class="muted-text">Отметьте прогресс в книге, чтобы начать</span>
+        <button id="finish-day-btn" class="btn btn-primary btn-sm">Завершить день</button>
+      </div>
+    </section>
+
+    <nav class="tabs-nav">
+      <button class="tab-btn active" data-tab="library">Библиотека</button>
+      <button class="tab-btn" data-tab="stats">Статистика</button>
+      <button class="tab-btn" data-tab="settings">Настройки и Бэкап</button>
+    </nav>
+
+    <main id="tab-library" class="tab-content active">
+      <div class="toolbar">
+        <div class="filter-group">
+          <button class="filter-chip active" data-filter="all">Все</button>
+          <button class="filter-chip" data-filter="reading">Читаю</button>
+          <button class="filter-chip" data-filter="planned">В планах</button>
+          <button class="filter-chip" data-filter="finished">Прочитано</button>
+        </div>
+        <button id="open-add-book-btn" class="btn btn-primary">+ Добавить книгу</button>
+      </div>
+
+      <div id="books-grid" class="books-grid"></div>
+    </main>
+
+    <section id="tab-stats" class="tab-content">
+      <div class="card">
+        <h2>История читательских дней</h2>
+        <div id="stats-history-list" class="history-list">
+          <p class="muted-text">Пока нет завершенных читательских дней.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tab-content">
+      <div class="card settings-card">
+        <h2>Общие настройки, ИИ и Синхронизация</h2>
+        <div class="form-group">
+          <label for="day-start-hour">Час начала нового читательского дня (0–23)</label>
+          <select id="day-start-hour">
+            <option value="0">00:00 (полночь)</option>
+            <option value="4">04:00 утра</option>
+            <option value="6">06:00 утра</option>
+            <option value="7">07:00 утра</option>
+            <option value="8" selected>08:00 утра</option>
+            <option value="9">09:00 утра</option>
+          </select>
+          <small class="muted-text">Чтение после полуночи до указанного часа относится к предыдущему дню.</small>
+        </div>
+        <div class="form-group">
+          <label for="gemini-api-key">Gemini API Key</label>
+          <input type="password" id="gemini-api-key" placeholder="AIzaSy...">
+          <small class="muted-text">Ключ хранится только локально в вашем браузере.</small>
+        </div>
+        <div class="form-group">
+          <label for="sync-server-url">Сервер синхронизации Xteink (KOReader / CrossPoint URL)</label>
+          <input type="url" id="sync-server-url" placeholder="https://example.com">
+        </div>
+        <div class="form-group">
+          <label for="sync-username">Логин синхронизации</label>
+          <input type="text" id="sync-username" placeholder="username">
+        </div>
+        <button id="save-settings-btn" class="btn btn-primary">Сохранить настройки</button>
+      </div>
+
+      <div class="card settings-card">
+        <h2>Перенос данных (ПК ↔ Телефон)</h2>
+        <p class="muted-text">Выгрузите единый JSON-файл со всеми книгами, калибровками, цитатами, историей и кэшем ИИ-досье.</p>
+        <div class="backup-actions">
+          <button id="export-data-btn" class="btn btn-secondary">⬇️ Экспортировать JSON</button>
+          <label class="btn btn-secondary file-upload-label">
+            ⬆️ Импортировать JSON
+            <input type="file" id="import-data-input" accept=".json" hidden>
+          </label>
+        </div>
+      </div>
+    </section>
+  </div>
+  <!-- Модальное окно: Добавление книги -->
+  <div id="add-book-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Новая книга</h3>
+        <button class="icon-btn" data-close-modal>&times;</button>
+      </div>
+      <form id="add-book-form">
+        <div class="form-group">
+          <label class="btn btn-secondary" style="width:100%; border:1px dashed var(--accent); cursor:pointer;">
+            📂 Прикрепить файл .fb2 или .epub (необязательно)
+            <input type="file" id="new-book-file" accept=".fb2,.epub" hidden>
+          </label>
+          <small id="new-book-file-status" class="muted-text" style="display:block; margin-top:6px;">
+            Файл не выбран — название и обложку можно заполнить вручную
+          </small>
+        </div>
+        <div class="form-group">
+          <label for="book-title">Название *</label>
+          <input type="text" id="book-title" required placeholder="Например: Девушка с татуировкой дракона">
+        </div>
+        <div class="form-group">
+          <label for="book-author">Автор *</label>
+          <input type="text" id="book-author" required placeholder="Стиг Ларссон">
+        </div>
+        <div class="form-group">
+          <label for="book-cover">URL обложки (или извлечется из файла)</label>
+          <input type="text" id="book-cover" placeholder="https://...">
+        </div>
+        <div class="form-group">
+          <label for="book-status">Статус</label>
+          <select id="book-status">
+            <option value="reading">Читаю</option>
+            <option value="planned">В планах</option>
+            <option value="finished">Прочитано</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Отмена</button>
+          <button type="submit" class="btn btn-primary">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Карточка книги -->
+  <div id="book-detail-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="detail-book-title">Название книги</h3>
+        <button class="icon-btn" data-close-modal>&times;</button>
+      </div>
+
+      <div class="sub-tabs">
+        <button class="sub-tab-btn active" data-subtab="progress">Прогресс и Цитаты</button>
+        <button class="sub-tab-btn" data-subtab="file-sync">Файл и Xteink</button>
+        <button class="sub-tab-btn" data-subtab="detective">🕵️ ИИ-Досье</button>
+      </div>
+
+      <!-- Подвкладка 1: Прогресс, калибровка и цитаты -->
+      <div id="subtab-progress" class="subtab-content active">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="detail-status">Статус чтения</label>
+            <select id="detail-status">
+              <option value="reading">Читаю</option>
+              <option value="planned">В планах</option>
+              <option value="finished">Прочитано</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="detail-active-format">Активный формат</label>
+            <select id="detail-active-format">
+              <option value="yandex">Яндекс Книги</option>
+              <option value="xteink">Xteink (inkMOD)</option>
+              <option value="paper">Бумажная книга</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="calibration-box">
+          <h4>Калибровка чистого текста (<span id="calib-format-label">Яндекс Книги</span>)</h4>
+          <p class="muted-text">Укажите номера страниц начала и конца основного текста.</p>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calib-start">Начальная стр.</label>
+              <input type="number" id="calib-start" min="1" value="1">
+            </div>
+            <div class="form-group">
+              <label for="calib-end">Конечная стр.</label>
+              <input type="number" id="calib-end" min="1" value="300">
+            </div>
+            <div class="form-group">
+              <label>Чистый объем</label>
+              <div id="calib-total-clean" class="readonly-stat">300 стр.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="progress-update-box">
+          <div class="form-row align-end">
+            <div class="form-group">
+              <label for="current-page-input">Текущая страница в формате</label>
+              <input type="number" id="current-page-input" min="0" value="0">
+            </div>
+            <button id="update-progress-btn" class="btn btn-primary">Обновить</button>
+          </div>
+          <div class="progress-metrics">
+            <span>Прочитано: <strong id="detail-percent">0%</strong></span>
+            <span>Эквивалент: <strong id="detail-clean-read">0 / 300</strong> стр.</span>
+          </div>
+        </div>
+
+        <div class="calibration-box">
+          <h4>💬 Цитаты из книги</h4>
+          <div class="form-row align-end" style="margin-top:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <input type="text" id="quote-input" placeholder="Вставьте запомнившуюся цитату...">
+            </div>
+            <button id="add-quote-btn" class="btn btn-secondary">Сохранить</button>
+          </div>
+          <div id="quotes-list" class="quotes-list"></div>
+        </div>
+
+        <div class="modal-footer space-between">
+          <button id="delete-book-btn" class="btn btn-danger">Удалить книгу</button>
+          <button class="btn btn-secondary" data-close-modal>Закрыть</button>
+        </div>
+      </div>
+
+      <!-- Подвкладка 2: Файл и Xteink -->
+      <div id="subtab-file-sync" class="subtab-content">
+        <div class="calibration-box">
+          <h4>📄 Локальный файл книги (.fb2 / .epub)</h4>
+          <p id="detail-file-info" class="muted-text" style="margin:6px 0 12px;">Файл еще не прикреплен.</p>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            📂 Загрузить или заменить .fb2 / .epub
+            <input type="file" id="attach-book-file-input" accept=".fb2" hidden>
+          </label>
+        </div>
+
+        <div id="xteink-sync-box" class="calibration-box">
+          <h4>🔄 Синхронизация прогресса с Xteink (inkMOD)</h4>
+          <p class="muted-text" style="margin:6px 0 12px;">Заберите текущий процент прочтения с сервера или из папки кэша ридера.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="sync-xteink-server-btn" class="btn btn-primary btn-sm">☁️ С сервера (CrossPoint / KOReader)</button>
+            <button id="sync-xteink-folder-btn" class="btn btn-secondary btn-sm">📁 Из папки ридера (USB / SD)</button>
+          </div>
+          <p id="xteink-sync-status" class="muted-text" style="margin-top:8px;"></p>
+        </div>
+      </div>
+
+      <      <!-- Подвкладка 3: ИИ-Справочник по книге -->
+      <div id="subtab-detective" class="subtab-content">
+        <div class="ai-toolbar">
+          <span id="ai-safe-point-label" class="muted-text">Отсечка без спойлеров: 0%</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="ai-refresh-dossier-btn" class="btn btn-primary btn-sm">✨ Обновить досье</button>
+            <button id="ai-reset-dossier-btn" class="btn btn-secondary btn-sm">🔄 Сбросить</button>
+            <button id="ai-gen-srs-btn" class="btn btn-secondary btn-sm">🗂 +4 карточки памяти</button>
+          </div>
+        </div>
+
+        <div id="ai-loading-banner" class="ai-loader hidden">⏳ Нейросеть анализирует прочитанный фрагмент...</div>
+
+        <!-- Карточки повторения (SRS) -->
+        <div id="srs-section" class="calibration-box hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h4>🗂 Проверка памяти</h4>
+            <span id="srs-due-badge" class="badge badge-reading">0 на сегодня</span>
+          </div>
+          <div id="srs-card-box"></div>
+        </div>
+
+        <!-- Кэшированное досье (Пересказ, Персонажи, События, Детали/Улики) -->
+        <div id="ai-dossier-content">
+          <div class="placeholder-panel">
+            Нажмите <strong>«✨ Обновить досье»</strong>, чтобы собрать персонажей, события и важные детали строго до вашей текущей страницы.
+          </div>
+        </div>
+
+        <!-- Свободный вопрос по прочитанному -->
+        <div class="calibration-box" style="margin-top:14px;">
+          <h4>💬 Вопрос по прочитанному тексту</h4>
+          <p class="muted-text" style="margin-bottom:8px;">Например: «Кто такой этот персонаж?» или «Где упоминался этот предмет?»</p>
+          <div class="form-row align-end">
+            <div class="form-group" style="margin-bottom:0;">
+              <input type="text" id="ai-question-input" placeholder="Задайте вопрос без риска спойлеров...">
+            </div>
+            <button id="ai-ask-btn" class="btn btn-primary">Спросить</button>
+          </div>
+          <div id="ai-answer-box" class="ai-answer-box hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
