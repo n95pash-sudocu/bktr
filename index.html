@@ -183,6 +183,27 @@
             <option value="finished">Прочитано</option>
           </select>
         </div>
+                <div class="calibration-box" style="margin-bottom:0;">
+          <h4 style="margin-bottom:8px;">Стартовый прогресс (если книгу уже начали)</h4>
+          <div class="form-row">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="new-book-format">Формат</label>
+              <select id="new-book-format">
+                <option value="yandex">Яндекс Книги</option>
+                <option value="xteink">Xteink (inkMOD)</option>
+                <option value="paper">Бумажная книга</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="new-book-start-page">Уже на стр.</label>
+              <input type="number" id="new-book-start-page" min="0" value="0" placeholder="0">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="new-book-total-pages">Всего стр.</label>
+              <input type="number" id="new-book-total-pages" min="1" value="300" placeholder="300">
+            </div>
+          </div>
+        </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close-modal>Отмена</button>
           <button type="submit" class="btn btn-primary">Создать</button>

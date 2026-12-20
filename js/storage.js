@@ -65,23 +65,34 @@ export class StorageManager {
     return this.state.books.find(b => b.id === id) || null;
   }
 
-  addBook({ title, author, cover, status, fileHash = null, fileName = null }) {
+    addBook({
+    title,
+    author,
+    cover,
+    status,
+    fileHash = null,
+    fileName = null,
+    activeFormat = 'yandex',
+    progressPercent = 0,
+    customEndPage = null
+  }) {
+    const endVal = Number(customEndPage) > 0 ? Number(customEndPage) : null;
     const newBook = {
       id: crypto.randomUUID(),
       title: title.trim(),
       author: author.trim(),
       cover: cover?.trim() || '',
       status: status || 'reading',
-      activeFormat: 'yandex',
-      progressPercent: 0,
+      activeFormat,
+      progressPercent: Math.min(100, Math.max(0, Number(progressPercent) || 0)),
       fileHash,
       fileName,
       quotes: [],
       srsCards: [],
       calibrations: {
-        yandex: { startPage: 1, endPage: 300 },
-        xteink: { startPage: 1, endPage: 450 },
-        paper: { startPage: 1, endPage: 320 }
+        yandex: { startPage: 1, endPage: activeFormat === 'yandex' && endVal ? endVal : 300 },
+        xteink: { startPage: 1, endPage: activeFormat === 'xteink' && endVal ? endVal : 450 },
+        paper: { startPage: 1, endPage: activeFormat === 'paper' && endVal ? endVal : 320 }
       },
       createdAt: Date.now()
     };
@@ -89,6 +100,7 @@ export class StorageManager {
     this.saveState();
     return newBook;
   }
+
 
   updateBook(id, patch) {
     const idx = this.state.books.findIndex(b => b.id === id);

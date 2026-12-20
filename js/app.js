@@ -101,16 +101,27 @@ class BookTrackerApp {
         statusEl.textContent = '❌ ' + err.message;
       }
     });
-    document.getElementById('add-book-form').addEventListener('submit', async (e) => {
+        document.getElementById('add-book-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const parsed = this.pendingParsedFile;
+      const activeFormat = document.getElementById('new-book-format').value;
+      const startReadPage = Math.max(0, Number(document.getElementById('new-book-start-page').value) || 0);
+      const totalPages = Math.max(1, Number(document.getElementById('new-book-total-pages').value) || 300);
+
+      const initialPercent = startReadPage > 0
+        ? Math.min(100, (Math.min(startReadPage, totalPages) / totalPages) * 100)
+        : 0;
+
       const newBook = this.storage.addBook({
         title: document.getElementById('book-title').value,
         author: document.getElementById('book-author').value,
         cover: document.getElementById('book-cover').value,
         status: document.getElementById('book-status').value,
         fileHash: parsed ? parsed.md5 : null,
-        fileName: parsed ? parsed.fileName : null
+        fileName: parsed ? parsed.fileName : null,
+        activeFormat,
+        progressPercent: initialPercent,
+        customEndPage: totalPages
       });
       if (parsed) await this.storage.saveBookContent(newBook.id, parsed);
       this.pendingParsedFile = null;
@@ -118,6 +129,7 @@ class BookTrackerApp {
       this.closeAllModals();
       this.renderLibrary();
     });
+
 
     document.querySelectorAll('[data-close-modal]').forEach(el => {
       el.addEventListener('click', () => this.closeAllModals());
