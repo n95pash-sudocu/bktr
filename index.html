@@ -259,10 +259,14 @@
               <label for="calib-start">Начальная стр.</label>
               <input type="number" id="calib-start" min="1" value="1">
             </div>
-            <div class="form-group">
-              <label for="calib-end">Конечная стр.</label>
-              <input type="number" id="calib-end" min="1" value="300">
+                        <div class="form-group">
+              <label for="calib-end">Конец текста</label>
+              <div style="display:flex; gap:6px;">
+                <input type="number" id="calib-end" min="1" value="300">
+                <button type="button" id="auto-trim-notes-btn" class="btn btn-secondary btn-sm" title="Вычесть сноски из общего числа страниц по .fb2">🪄 Без сносок</button>
+              </div>
             </div>
+
             <div class="form-group">
               <label>Чистый объем</label>
               <div id="calib-total-clean" class="readonly-stat">300 стр.</div>
