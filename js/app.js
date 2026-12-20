@@ -68,14 +68,10 @@ class BookTrackerApp {
       this.renderDailyWidget();
     });
 
-    document.getElementById('finish-day-btn').addEventListener('click', () => {
-      const res = this.storage.completeReadingDay();
-      if (!res) return alert('Сначала обновите прогресс в любой книге.');
-      this.renderDailyWidget();
-      this.triggerAutoCloudBackup(false);
-      UIRenderer.renderStats(this.storage.state.daily.history);
-      alert('День завершен! Записано ' + res.pages + ' стр. Серия: ' + res.streak + ' дн.');
+        document.getElementById('quick-sync-btn')?.addEventListener('click', async () => {
+      await this.triggerAutoCloudBackup(true);
     });
+
         document.getElementById('reset-session-btn')?.addEventListener('click', () => {
       if (this.storage.state.daily.sessionPages <= 0) return;
       if (confirm('Обнулить страницы текущей сессии без записи в историю?')) {
