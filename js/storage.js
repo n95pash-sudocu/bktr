@@ -143,13 +143,16 @@ export class StorageManager {
           this.state.daily.lastCompletedDate = activeDate;
         }
 
-        this.state.daily.history.unshift({
+                this.state.daily.history.unshift({
           date: activeDate,
           pages: prevPages,
           points: Math.round(prevPoints),
           format: fmt,
-          completedLevels
+          completedLevels,
+          goalNumbers: [...goals]
         });
+
+
       }
 
       this.state.daily.sessionPages = 0;

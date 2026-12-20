@@ -204,7 +204,7 @@ export class UIRenderer {
     });
   }
 
-    static renderStats(history, onDeleteItem, dailyState = null, allAchievements = [], achievementDates = {}, storageRef = null) {
+      static renderStats(history, onDeleteItem, dailyState = null, allAchievements = [], achievementDates = {}, storageRef = null) {
     const container = document.getElementById('stats-history-list');
     const rows = [];
 
@@ -212,14 +212,15 @@ export class UIRenderer {
       const todayKey = dailyState.currentSessionDate || new Date().toISOString().split('T')[0];
       const fmt = dailyState.lastFormat || 'xteink';
       const pts = dailyState.sessionPoints ?? (storageRef ? storageRef.pagesToPoints(dailyState.sessionPages, fmt) : 0);
-      const { completedLevels } = storageRef
+      const { goals, completedLevels } = storageRef
         ? storageRef.evaluateGoalsFromPoints(pts, fmt)
-        : { completedLevels: [false, false, false, false] };
+        : { goals: new Array(50, 85, 130, 170), completedLevels: new Array(false, false, false, false) };
 
       rows.push({
         date: todayKey,
         pages: Math.round(dailyState.sessionPages),
         completedLevels,
+        goalNumbers: goals,
         isToday: true,
         histIndex: -1
       });
@@ -229,7 +230,7 @@ export class UIRenderer {
       let levels = item.completedLevels;
       if (!Array.isArray(levels)) {
         const ratio = (item.pages || 0) / Math.max(1, item.goal || 50);
-        levels = [ratio >= 1, ratio >= 1.66, ratio >= 2.5, ratio >= 3.33];
+        levels = new Array(ratio >= 1, ratio >= 1.66, ratio >= 2.5, ratio >= 3.33);
       }
       rows.push({ ...item, completedLevels: levels, isToday: false, histIndex: idx });
     });
@@ -239,15 +240,17 @@ export class UIRenderer {
       return;
     }
 
-    const circleNums = ['①', '②', '③', '④'];
-
     container.innerHTML = rows.map(item => {
       const shortDate = formatShortDate(item.date);
+      const nums = Array.isArray(item.goalNumbers) && item.goalNumbers.length === 4
+        ? item.goalNumbers
+        : new Array(1, 2, 3, 4);
+
       const goalsHtml = item.completedLevels.map((done, i) => {
-        const style = done
-          ? 'color: var(--success); font-weight: 700;'
-          : 'color: var(--text-muted); opacity: 0.45;';
-        return `<span style="${style}" title="Цель ${i + 1}${done ? ' выполнена' : ''}">${circleNums[i]}</span>`;
+        const badgeStyle = done
+          ? 'background: rgba(16, 185, 129, 0.18); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.5); font-weight: 600;'
+          : 'background: transparent; color: var(--text-muted); border: 1px solid var(--border); opacity: 0.55;';
+        return `<span style="display:inline-block; padding:1px 6px; border-radius:999px; font-size:0.74rem; ${badgeStyle}" title="Цель ${i + 1}: ${nums[i]} стр.">${nums[i]}</span>`;
       }).join(' ');
 
       const dayIcons = allAchievements
@@ -263,7 +266,7 @@ export class UIRenderer {
         <div class="history-item">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>📅 <strong>${shortDate}</strong></span>
-            <span style="letter-spacing:2px; font-size:0.95rem;">${goalsHtml}</span>
+            <span>${goalsHtml}</span>
             ${dayIcons ? `<span style="font-size:0.9rem;">${dayIcons}</span>` : ''}
           </div>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -277,5 +280,74 @@ export class UIRenderer {
     container.querySelectorAll('[data-del-hist]').forEach(btn => {
       btn.addEventListener('click', () => onDeleteItem(Number(btn.dataset.delHist)));
     });
- }
+  }
+
+  static showCalmToast(text) {
+    const toast = document.createElement('div');
+    toast.className = 'calm-toast';
+    toast.textContent = text;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 350);
+    }, 3500);
+  }
+
+  static renderAchievements(achievements) {
+    const grid = document.getElementById('achievements-grid');
+    const counter = document.getElementById('achievements-counter');
+    if (!grid) return;
+
+    const unlockedCount = achievements.filter(a => a.unlocked).length;
+    if (counter) counter.textContent = `${unlockedCount} / ${achievements.length}`;
+
+    const sorted = [...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
+
+    grid.innerHTML = sorted.map(a => {
+      const pct = Math.min(100, Math.round((a.current / Math.max(1, a.target)) * 100));
+      return `
+        <div class="ach-card ${a.unlocked ? 'unlocked' : ''}">
+          <div class="ach-header">
+            <span>${a.icon}</span>
+            <span class="ach-title">${a.title}</span>
+          </div>
+          <div class="ach-desc">${a.desc} (${a.current} / ${a.target})</div>
+          <div class="ach-bar"><div class="ach-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  static renderSecretBookAchievements(book) {
+    const strip = document.getElementById('book-secret-achievements');
+    const btn = document.getElementById('ai-gen-secret-ach-btn');
+    if (!strip) return;
+
+    const list = book.secretAchievements || [];
+    if (btn) btn.style.display = list.length > 0 ? 'none' : 'inline-flex';
+
+    if (list.length === 0) {
+      strip.innerHTML = '<p class="muted-text" style="font-size:0.78rem;">Нажмите «Создать тайные ачивки», чтобы ИИ загадал 5 сюжетных рубежей без спойлеров.</p>';
+      return;
+    }
+
+    strip.innerHTML = list.map((item, idx) => {
+      const isOpen = item.unlocked || (book.progressPercent >= item.percent);
+      if (isOpen) {
+        return `
+          <div class="secret-ach-pill unlocked">
+            <div style="font-weight:600;">🏆 ${item.title}</div>
+            <div class="muted-text" style="font-size:0.75rem; margin-top:2px;">${item.desc}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="secret-ach-pill">
+          <div>🔒 Тайна #${idx + 1}</div>
+          <div class="muted-text" style="font-size:0.75rem;">Откроется на ${item.percent}%</div>
+        </div>
+      `;
+    }).join('');
+  }
 }
+

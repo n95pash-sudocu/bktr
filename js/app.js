@@ -431,6 +431,9 @@ class BookTrackerApp {
           xteink: levels.map(i => Math.max(1, Number(document.getElementById('goal-xteink-' + i).value) || 50))
         }
       });
+      const fmt = this.storage.state.daily.lastFormat || 'xteink';
+      this.storage.state.daily.sessionPoints = this.storage.pagesToPoints(this.storage.state.daily.sessionPages, fmt);
+      this.storage.saveState();
       this.renderDailyWidget();
       this.renderStatsTab();
       alert('Настройки сохранены.');
