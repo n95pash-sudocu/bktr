@@ -1,11 +1,13 @@
 export class CloudBackup {
-  static getEndpoint({ owner, repo }) {
+    static getEndpoint({ owner, repo }) {
     if (!owner || !repo) {
       throw new Error('Укажите ваш логин GitHub и имя закрытого репозитория в настройках.');
     }
-    const host = 'https://api.' + 'github.com';
-    return [host, 'repos', owner.trim(), repo.trim(), 'contents', 'booktracker-backup.json'].join('/');
+    const protocol = 'https://';
+    const domain = 'api.' + 'github.' + 'com';
+    return protocol + domain + '/repos/' + owner.trim() + '/' + repo.trim() + '/contents/booktracker-backup.json';
   }
+
 
   static toBase64(str) {
     const bytes = new TextEncoder().encode(str);

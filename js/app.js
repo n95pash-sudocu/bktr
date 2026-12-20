@@ -557,23 +557,30 @@ class BookTrackerApp {
     UIRenderer.renderSRS(book, (id, days) => this.rateSrsCard(id, days));
   }
 
-    async triggerAutoCloudBackup(isManual = false) {
+      async triggerAutoCloudBackup(isManual = false) {
     const { ghToken, ghOwner, ghRepo } = this.storage.state.settings;
     if (!ghToken || !ghOwner || !ghRepo) {
-      if (isManual) alert('Сначала заполните логин GitHub, имя репозитория и токен, затем нажмите «Сохранить настройки».');
+      if (isManual) alert('Сначала заполните логин GitHub, имя репозитория и токен во вкладке «Настройки и Бэкап».');
       return;
     }
     const statusEl = document.getElementById('cloud-status-text');
+    const dailyStatus = document.getElementById('daily-status-text');
     if (statusEl) statusEl.textContent = '⏳ Синхронизирую с закрытым репозиторием...';
+    if (dailyStatus && isManual) dailyStatus.textContent = '⏳ Отправляю прогресс в облако...';
+
     try {
       const jsonStr = await this.storage.exportFullBackup();
       await CloudBackup.uploadBackup({ token: ghToken, owner: ghOwner, repo: ghRepo }, jsonStr);
-      if (statusEl) statusEl.textContent = '✅ Облачный бэкап обновлен (' + new Date().toLocaleTimeString() + ')';
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (statusEl) statusEl.textContent = '✅ Облачный бэкап обновлен (' + timeStr + ')';
+      if (dailyStatus && isManual) dailyStatus.textContent = '✅ Синхронизировано в ' + timeStr;
     } catch (err) {
       console.warn('Ошибка автобэкапа:', err);
       if (statusEl) statusEl.textContent = '❌ ' + err.message;
+      if (dailyStatus && isManual) dailyStatus.textContent = '❌ ' + err.message;
     }
   }
+
 
   loadSettingsToUI() {
     const { dayStartHour, geminiApiKey, syncServerUrl, syncUsername, ghOwner, ghRepo, ghToken } = this.storage.state.settings;

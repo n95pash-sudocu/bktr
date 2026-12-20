@@ -15,10 +15,12 @@ const DEFAULT_STATE = {
   daily: {
     goal: 50,
     sessionPages: 0,
+    currentSessionDate: null,
     streak: 0,
     lastCompletedDate: null,
     history: []
   },
+
   settings: {
     dayStartHour: 8,
     geminiApiKey: '',
@@ -159,8 +161,48 @@ export class StorageManager {
       readingLog: log
     });
   }
+    checkAndRolloverDay() {
+    const startHour = this.state.settings.dayStartHour ?? 8;
+    const todayKey = getReadingDayKey(new Date(), startHour);
+    const activeDate = this.state.daily.currentSessionDate;
+
+    if (activeDate && activeDate !== todayKey) {
+      const prevPages = Math.round(this.state.daily.sessionPages);
+      if (prevPages > 0) {
+        const yesterdayKey = getReadingDayKey(new Date(Date.now() - 86400000), startHour);
+        const last = this.state.daily.lastCompletedDate;
+
+        if (last === yesterdayKey || activeDate === yesterdayKey) {
+          this.state.daily.streak = (last === yesterdayKey) ? this.state.daily.streak + 1 : 1;
+        } else {
+          this.state.daily.streak = 1;
+        }
+
+        this.state.daily.lastCompletedDate = activeDate;
+        this.state.daily.history.unshift({
+          date: activeDate,
+          pages: prevPages,
+          goal: this.state.daily.goal
+        });
+      }
+      this.state.daily.sessionPages = 0;
+      this.state.daily.currentSessionDate = todayKey;
+      this.saveState();
+      return true;
+    }
+
+    if (!activeDate) {
+      this.state.daily.currentSessionDate = todayKey;
+      this.saveState();
+    }
+    return false;
+  }
+
   addSessionPages(deltaPages) {
     if (deltaPages <= 0) return;
+    this.checkAndRolloverDay();
+    const startHour = this.state.settings.dayStartHour ?? 8;
+    this.state.daily.currentSessionDate = getReadingDayKey(new Date(), startHour);
     this.state.daily.sessionPages = Math.round((this.state.daily.sessionPages + deltaPages) * 10) / 10;
     this.saveState();
   }
@@ -169,7 +211,8 @@ export class StorageManager {
     this.state.daily.goal = Number(goal) || 50;
     this.saveState();
   }
-    resetSessionPages() {
+
+  resetSessionPages() {
     this.state.daily.sessionPages = 0;
     this.saveState();
   }
@@ -181,31 +224,6 @@ export class StorageManager {
     }
   }
 
-  completeReadingDay() {
-    const pages = Math.round(this.state.daily.sessionPages);
-    if (pages <= 0) return null;
-
-    const startHour = this.state.settings.dayStartHour ?? 8;
-    const today = getReadingDayKey(new Date(), startHour);
-    const yesterday = getReadingDayKey(new Date(Date.now() - 86400000), startHour);
-    const last = this.state.daily.lastCompletedDate;
-
-    if (last === yesterday) {
-      this.state.daily.streak += 1;
-    } else if (last !== today) {
-      this.state.daily.streak = 1;
-    }
-
-    this.state.daily.lastCompletedDate = today;
-    this.state.daily.history.unshift({
-      date: today,
-      pages,
-      goal: this.state.daily.goal
-    });
-    this.state.daily.sessionPages = 0;
-    this.saveState();
-    return { date: today, pages, streak: this.state.daily.streak };
-  }
 
   updateSettings(newSettings) {
     this.state.settings = { ...this.state.settings, ...newSettings };
