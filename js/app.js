@@ -4,6 +4,7 @@ import { AIDetective } from './ai-detective.js';
 import { UIRenderer, FORMAT_LABELS } from './ui.js';
 import { XteinkSync } from './sync.js';
 import { CloudBackup } from './cloud-backup.js';
+import { AchievementEngine } from './achievements.js';
 
 class BookTrackerApp {
   constructor() {
@@ -19,6 +20,7 @@ class BookTrackerApp {
     this.loadSettingsToUI();
     this.renderDailyWidget();
     this.renderLibrary();
+    this.refreshAchievements(false);
     UIRenderer.renderStats(this.storage.state.daily.history);
   }
 
@@ -152,6 +154,7 @@ class BookTrackerApp {
       if (!this.activeBookId) return;
       this.storage.updateBook(this.activeBookId, { status: e.target.value });
       this.renderLibrary();
+      this.refreshAchievements(true);
     });
 
     document.getElementById('detail-active-format').addEventListener('change', async (e) => {
@@ -197,6 +200,7 @@ class BookTrackerApp {
       });
       await this.populateBookDetail(this.activeBookId);
       this.renderLibrary();
+      this.refreshAchievements(true);
     });
 
 
@@ -210,6 +214,7 @@ class BookTrackerApp {
       this.storage.addQuote(this.activeBookId, text, info.absolutePage);
       input.value = '';
       await this.populateBookDetail(this.activeBookId);
+      this.refreshAchievements(true);
     });
 
     document.getElementById('attach-book-file-input').addEventListener('change', async (e) => {
@@ -282,6 +287,33 @@ class BookTrackerApp {
         UIRenderer.renderDossier(null);
       }
     });
+        document.getElementById('ai-gen-secret-ach-btn')?.addEventListener('click', async () => {
+      if (!this.activeBookId) return;
+      const book = this.storage.getBookById(this.activeBookId);
+      const content = await this.storage.getBookContent(this.activeBookId);
+      if (!content?.fullText) return alert('Сначала прикрепите файл .fb2.');
+
+      const loader = document.getElementById('ai-loading-banner');
+      loader.textContent = '⏳ Загадываю 5 сюжетных ачивок по книге...';
+      loader.classList.remove('hidden');
+      try {
+        const secrets = await AchievementEngine.generateSecretBookAchievements({
+          apiKey: this.storage.state.settings.geminiApiKey,
+          bookTitle: book.title,
+          fullText: content.fullText
+        });
+        secrets.forEach(s => {
+          if (book.progressPercent >= s.percent) s.unlocked = true;
+        });
+        const updated = this.storage.updateBook(this.activeBookId, { secretAchievements: secrets });
+        UIRenderer.renderSecretBookAchievements(updated);
+      } catch (err) {
+        alert('Ошибка ИИ: ' + err.message);
+      } finally {
+        loader.classList.add('hidden');
+      }
+    });
+
 
     document.getElementById('ai-ask-btn').addEventListener('click', async () => {
       if (!this.activeBookId) return;
@@ -551,6 +583,7 @@ class BookTrackerApp {
     const cachedAi = await this.storage.getAiCache(bookId);
     UIRenderer.renderDossier(cachedAi?.dossier || null);
     UIRenderer.renderSRS(book, (id, days) => this.rateSrsCard(id, days));
+    UIRenderer.renderSecretBookAchievements(book);
   }
 
       async triggerAutoCloudBackup(isManual = false) {
@@ -575,6 +608,48 @@ class BookTrackerApp {
       if (statusEl) statusEl.textContent = '❌ ' + err.message;
       if (dailyStatus && isManual) dailyStatus.textContent = '❌ ' + err.message;
     }
+  }
+
+
+    refreshAchievements(notify = true) {
+    const all = AchievementEngine.evaluateAll(this.storage.state);
+    const savedUnlocked = new Set(this.storage.state.unlockedAchievements || []);
+    let changed = false;
+
+    all.forEach(ach => {
+      if (ach.unlocked && !savedUnlocked.has(ach.id)) {
+        savedUnlocked.add(ach.id);
+        changed = true;
+        if (notify) {
+          UIRenderer.showCalmToast(`${ach.icon} Достижение: ${ach.title}`);
+        }
+      }
+    });
+
+    if (this.activeBookId) {
+      const book = this.storage.getBookById(this.activeBookId);
+      if (book && Array.isArray(book.secretAchievements)) {
+        let bookChanged = false;
+        const updatedSecrets = book.secretAchievements.map(s => {
+          if (!s.unlocked && book.progressPercent >= s.percent) {
+            bookChanged = true;
+            if (notify) UIRenderer.showCalmToast(`🏆 Тайная ачивка: ${s.title}`);
+            return { ...s, unlocked: true };
+          }
+          return s;
+        });
+        if (bookChanged) {
+          const updatedBook = this.storage.updateBook(book.id, { secretAchievements: updatedSecrets });
+          UIRenderer.renderSecretBookAchievements(updatedBook);
+        }
+      }
+    }
+
+    if (changed) {
+      this.storage.state.unlockedAchievements = Array.from(savedUnlocked);
+      this.storage.saveState();
+    }
+    UIRenderer.renderAchievements(all);
   }
 
 

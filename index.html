@@ -79,6 +79,14 @@
         <div id="stats-history-list" class="history-list">
           <p class="muted-text">Пока нет завершенных читательских дней.</p>
         </div>
+              <div class="card settings-card" style="margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2>🏆 Достижения</h2>
+          <span id="achievements-counter" class="muted-text">0 / 0</span>
+        </div>
+        <div id="achievements-grid" class="achievements-grid"></div>
+      </div>
+
       </div>
     </section>
 
@@ -355,6 +363,14 @@
           </div>
           <div id="srs-card-box"></div>
         </div>
+                <div style="margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:0.85rem; font-weight:600;">🔒 Сюжетные ачивки книги (5 шт.)</span>
+            <button id="ai-gen-secret-ach-btn" class="btn btn-secondary btn-sm">✨ Создать тайные ачивки</button>
+          </div>
+          <div id="book-secret-achievements" class="secret-ach-strip"></div>
+        </div>
+
 
         <!-- Кэшированное досье (Пересказ, Персонажи, События, Детали/Улики) -->
         <div id="ai-dossier-content">
